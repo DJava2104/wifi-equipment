@@ -29,3 +29,20 @@ async def get_session(session_id: str) -> dict | None:
 
 async def destroy_session(session_id: str) -> None:
     await redis_client.delete(f"session:{session_id}")
+
+
+# Lua-скрипт выполняется внутри Redis одной атомарной операцией:
+# перебирает активные сессии session:*, достаёт логин из JSON и оставшееся время жизни.
+ACTIVE_USERS_LUA = """
+local result = {}
+for _, key in ipairs(redis.call('KEYS', 'session:*')) do
+  local session = cjson.decode(redis.call('GET', key))
+  table.insert(result, session.username .. ' (TTL ' .. redis.call('TTL', key) .. ' s)')
+end
+return result
+"""
+
+
+async def get_active_users() -> list[str]:
+    """Логины пользователей по активным сессиям в Redis (через Lua-скрипт EVAL)."""
+    return await redis_client.eval(ACTIVE_USERS_LUA, 0)

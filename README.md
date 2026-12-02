@@ -609,7 +609,26 @@ docker exec redis_session redis-cli TTL "session:6099e7c01da54dcebd367d64455dfe2
 
 В значении сессии виден пользователь. После logout `GET` возвращает `(nil)`.
 
-### 4. Jinja2 через браузер
+### 4. Lua-скрипт: логины по активным сессиям
+
+В Redis есть свой язык скриптов **Lua**. Скрипт выполняется командой `EVAL` прямо на сервере Redis одной атомарной операцией. Скрипт перебирает ключи `session:*`, разбирает JSON сессии (`cjson.decode`) и возвращает логины пользователей с оставшимся временем жизни:
+
+```bat
+docker exec redis_session redis-cli EVAL "local result = {} for _, key in ipairs(redis.call('KEYS', 'session:*')) do local session = cjson.decode(redis.call('GET', key)) table.insert(result, session.username .. ' (TTL ' .. redis.call('TTL', key) .. ' s)') end return result" 0
+```
+
+```text
+1) "lab4_lua_demo (TTL 3595 s)"
+2) "lab6_demo (TTL 3595 s)"
+```
+
+Тот же скрипт есть в коде — `ACTIVE_USERS_LUA` и функция `get_active_users()` в `core/session.py` (вызов `redis_client.eval(...)`). Из терминала его можно запустить так:
+
+```bat
+python active_users.py
+```
+
+### 5. Jinja2 через браузер
 
 Откройте <http://127.0.0.1:8000/add>: выберите фото и видео, введите название и нажмите «Далее» — файлы загрузятся в MinIO, появится черновик с превью. Заполните частоту и описание и нажмите «Опубликовать» — откроется лента с новой услугой. Без входа черновик создаётся от `user_0`; после `POST /api/login` в Swagger в той же вкладке — от вашего пользователя.
 
